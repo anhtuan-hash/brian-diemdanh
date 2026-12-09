@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import AdminMfaSecurity from './src/components/AdminMfaSecurity.jsx';
+import PracticeAdminHost, {isPracticeAccount} from './src/components/PracticeAdminHost.jsx';
 import AttendanceDisplaySettings, { useAttendanceDisplay } from './src/components/AttendanceDisplaySettings.jsx';
 import AttendanceWorkspace from './src/pages/AttendanceWorkspace.jsx';
 import AttendancePermissions from './src/pages/AttendancePermissions.jsx';
@@ -21,6 +22,7 @@ function readRoute() {
   const { hash, href } = window.location;
   if (href.includes('type=recovery') || href.includes('recovery=1')) return 'login';
   if (/^#\/register(?:$|\?)/.test(hash)) return 'register';
+  if (hash === '#/demo-admin') return 'demo-admin';
   if (hash === '#/phan-quyen') return 'permissions';
   if (hash === '#/bao-mat') return 'security';
   if (hash === '#/cai-dat') return 'settings';
@@ -124,6 +126,7 @@ export default function AttendanceSite() {
     ) : <p className="attendance-site-status" role="status">Đang kiểm tra phiên đăng nhập…</p>;
   }
 
+  if (!IS_SANDBOX && isPracticeAccount(user)) return <PracticeAdminHost onExit={handleLogout}/>;
   if (IS_SANDBOX && sandboxInvalid) return <main className="attendance-site-status"><p>Phiên trải nghiệm đã kết thúc.</p><button type="button" onClick={()=>exitSandbox(getRuntimeClient(),{expired:true})}>Về đăng nhập</button></main>;
   if (sandboxEntry) return <AdminMfaSecurity user={{...user,role:'admin',attendanceMfaRequired:true}} route="attendance" language="vi" requireForAttendance><SandboxEntry user={user}/></AdminMfaSecurity>;
 
@@ -158,6 +161,7 @@ export default function AttendanceSite() {
                   onPreview={(value) => setDisplayPreview(value ? { accountId: user.id, value } : null)} />
               )}
               {admin && <a href="#/phan-quyen" aria-current={route === 'permissions' ? 'page' : undefined}>Phân quyền</a>}
+              {admin && <a href="#/demo-admin" aria-current={route === 'demo-admin' ? 'page' : undefined}>Mô phỏng</a>}
               {admin && <a href="#/bao-mat" aria-current={route === 'security' ? 'page' : undefined}>Bảo mật</a>}
               {teacher && <a href="#/cai-dat" aria-current={route === 'settings' ? 'page' : undefined}>Cài đặt</a>}
               <button type="button" onClick={handleLogout}>Đăng xuất</button>
@@ -169,6 +173,7 @@ export default function AttendanceSite() {
           {canOpenPage ? (
             <AdminMfaSecurity key={user.id} user={user} route="attendance" language="vi" requireForAttendance>
               <main className="attendance-site-content">
+                {route === 'demo-admin' && admin && <PracticeAdminHost onExit={()=>{window.location.hash='#/attendance';}}/>}
                 {route === 'permissions' && <AttendancePermissions />}
                 {route === 'security' && <AttendanceAdminSecurity required={user.attendanceMfaRequired} />}
                 {route === 'settings' && <AttendanceTeacherSettings />}
