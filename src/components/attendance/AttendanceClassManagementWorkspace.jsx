@@ -312,7 +312,7 @@ export default function AttendanceClassManagementWorkspace({
               aria-label="Tìm kiếm lớp quản lý"
             />
           </label>
-          <input
+          {canManageMembers && <><input
             ref={fileRef}
             type="file"
             accept=".xlsx,.xls"
@@ -323,7 +323,7 @@ export default function AttendanceClassManagementWorkspace({
             <WorkspaceIcon name="upload" size={17} />
             {busy ? 'Đang xử lý…' : 'Chọn file Excel'}
           </button>
-          {createClassAction}
+          {createClassAction}</>}
         </div>
 
         <div className="ae-manage__filters" aria-label="Bộ lọc lớp">

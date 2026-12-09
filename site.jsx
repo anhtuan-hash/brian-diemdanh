@@ -8,7 +8,7 @@ import AttendanceTeacherSettings from './src/pages/AttendanceTeacherSettings.jsx
 import AuthPage from './src/pages/AuthPage.jsx';
 import { bootRuntimeCore, getRuntimeClient } from './src/services/runtime/core.js';
 import { useRuntimeCore } from './src/services/runtime/useRuntimeCore.js';
-import { withAttendanceReadOnlyAccess } from './src/utils/attendanceReadonlyAccess.js';
+import { isDefaultAttendanceReadOnly, withAttendanceReadOnlyAccess } from './src/utils/attendanceReadonlyAccess.js';
 import { initializeAuthSession, logoutUser } from './src/utils/auth.js';
 import { hasRouteAccess } from './src/utils/permissions.js';
 import { installUsernameAuthBridge } from './src/utils/usernameAccounts.js';
@@ -164,6 +164,7 @@ export default function AttendanceSite() {
             </div>
           </header>
           {IS_SANDBOX && <div role="status" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'8px 16px',background:'#f5e6c7',color:'#362713',flexWrap:'wrap'}}><strong>SANDBOX ADMIN · CHẾ ĐỘ TRẢI NGHIỆM</strong><span>Thao tác mô phỏng · không ghi vào dữ liệu chính thức</span><button type="button" disabled={sandboxBusy} onClick={handleResetSandbox}>Khôi phục dữ liệu</button></div>}
+          {!IS_SANDBOX && isDefaultAttendanceReadOnly(user) && <div role="status" style={{padding:'8px 16px',background:'#f4f1e9',color:'#413c33',textAlign:'center',fontSize:13}}>Chế độ chỉ xem · Liên hệ quản trị viên để được cấp quyền thao tác.</div>}
           {sandboxError && <p role="alert">{sandboxError}</p>}
           {signOutError && <p className="attendance-site-status" role="alert">Chưa đăng xuất được. Vui lòng thử lại.</p>}
           {canOpenPage ? (

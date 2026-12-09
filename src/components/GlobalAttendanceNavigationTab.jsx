@@ -365,11 +365,14 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
 
   const systemRole = normalizeSystemRole(currentUser?.role, SYSTEM_ROLES.GUEST);
   const isAttendanceAdmin = systemRole === SYSTEM_ROLES.ADMIN;
-  const canAccessAttendanceView = (tabId) => isAttendanceAdmin || hasAttendanceTabAccess(currentUser, tabId);
+  const defaultReadOnly = currentUser?.attendanceDefaultReadOnly === true;
+  const canManageClassContent = isAttendanceAdmin || (!defaultReadOnly && hasAttendanceTabAccess(currentUser, 'manage'));
+  const canAccessAttendanceView = (tabId) => isAttendanceAdmin || hasAttendanceTabAccess(currentUser, tabId)
+    || (defaultReadOnly && ['calendar', 'history', 'manage', 'report'].includes(tabId));
   const canDeleteAttendanceHistory = isAttendanceAdmin
     || hasExplicitPermissionId(currentUser, ATTENDANCE_PERMISSION_IDS.delete);
   const canUseAttendanceHistoryArchive = canDeleteAttendanceHistory;
-  const canUseClassArchive = isAttendanceAdmin || (hasAttendanceTabAccess(currentUser, 'manage')
+  const canUseClassArchive = isAttendanceAdmin || (canManageClassContent
     && (!currentUser?.attendancePermissionsManaged || canUseAttendanceHistoryArchive));
   const canOpenArchive = canUseAttendanceHistoryArchive || canUseClassArchive;
   const hasAttendanceReportOverride = isAttendanceAdmin || hasAttendanceTabAccess(currentUser, 'report');
@@ -390,7 +393,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   const canSeeSupplementalHistory = canManageSupplementalLearning(runtime);
   const canOpenQuickView = canUseQuickAttendance || (canSeeSupplementalHistory && String(selectedClassId).startsWith('supplemental:'));
   const allowTeacherPeriodSelection = attendanceGlobalSettings.allowTeacherPeriodSelection === true;
-  const reportOnlyCreator = hasAttendanceReportOverride && !canAccessAttendanceView('manage');
+  const reportOnlyCreator = !defaultReadOnly && hasAttendanceReportOverride && !canAccessAttendanceView('manage');
   const attendanceTime = useAttendanceTimeSettings(client, workspaceVisible && allowed
     && (isQuickView || (isAttendanceAdmin && view === 'calendar')));
   const timeWindow = attendanceTime.settings;
@@ -1300,7 +1303,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   }
 
   async function importExcel(file) {
-    if (!file || busy || !client) return;
+    if (!canManageClassContent || !file || busy || !client) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -1394,7 +1397,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
 
   async function addStudent(event) {
     event.preventDefault();
-    if (!selectedClass || busy || !client) return;
+    if (!canManageClassContent || !selectedClass || busy || !client) return;
     const payload = { student_code: addForm.student_code.trim(), student_full_name: addForm.student_full_name.trim(), school_class_name: addForm.school_class_name.trim() };
     if (!payload.student_full_name || !payload.school_class_name) {
       setError('Vui lòng nhập Họ và tên và Lớp chính khóa.');
@@ -1430,7 +1433,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
 
   async function addTeacher(event) {
     event.preventDefault();
-    if (!selectedClass || busy || !client) return;
+    if (!canManageClassContent || !selectedClass || busy || !client) return;
     const teacherName = newTeacherName.trim();
     if (!teacherName) {
       setError('Vui lòng nhập họ tên giáo viên.');
@@ -1461,7 +1464,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   }
 
   async function removeStudent(member) {
-    if (!member || busy || !client) return;
+    if (!canManageClassContent || !member || busy || !client) return;
     const reason = window.prompt(`Xóa ${member.student_full_name} khỏi lớp ${selectedClass?.class_name}?\n\nCó thể nhập lý do. Lịch sử điểm danh cũ sẽ vẫn được giữ nguyên.`, 'Ra khỏi lớp');
     if (reason === null) return;
     setBusy(true);
@@ -2100,7 +2103,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
               deleteClass={deleteClass}
               client={client}
               isAdmin={isAttendanceAdmin}
-              canManageMembers={canAccessAttendanceView('manage')}
+              canManageMembers={canManageClassContent}
               canArchiveClass={canUseClassArchive}
               removeStudent={removeStudent}
               loadAll={loadAll}
@@ -2114,7 +2117,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
               setError={setError}
               setNotice={setNotice}
               onSelectClass={setSelectedClassId}
-              createClassAction={<AttendanceClassCreation client={client} disabled={busy} onCreated={onClassCreated} />}
+              createClassAction={canManageClassContent ? <AttendanceClassCreation client={client} disabled={busy} onCreated={onClassCreated} /> : null}
               onOpenSupplemental={canSeeSupplementalHistory ? () => {
                 const launcher = attendanceTabsRef.current?.querySelector('.bes-supplemental-nav-tab');
                 if (launcher) launcher.click();
@@ -2213,7 +2216,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                   <div className="ahv3__hero-copy"><span className={`att-m3-status-chip is-${selectedSession.session_status === 'cancelled' ? 'cancelled' : 'completed'}`}>{selectedSession.session_status === 'cancelled' ? 'Đã hủy' : 'Đã điểm danh'}</span><h2>{selectedSession.class_name}</h2><div className="ahv3__hero-chips"><span className={`ahv3__type is-${selectedSession.class_type}`}>{historyClassTypeLabel(selectedSession)}</span><span className="att-m3-period-chip">{selectedSession.session_status === 'cancelled' ? '0 tiết' : `${String(selectedSession.lesson_periods || 1).replace('.', ',')} tiết`}</span><span>{formatDate(selectedSession.attendance_date)}</span><span>{selectedSession.teaching_room || 'Chưa ghi phòng'}</span></div></div>
                   <div className="ahv3__hero-art" aria-hidden="true"><span className="is-leaf is-leaf-1" /><span className="is-leaf is-leaf-2" /><span className="is-book is-book-1" /><span className="is-book is-book-2" /><span className="is-book is-book-3" /></div>
                   <div className="ahv3__actions">
-                    {selectedSession.session_status === 'completed' && (
+                    {!defaultReadOnly && selectedSession.session_status === 'completed' && (
                       <AttendanceAdjustment key={selectedSession.id} client={client} session={selectedSession}
                         recordColumns={RECORD_COLUMNS} disabled={busy} onSaved={applyAttendanceAdjustment} />
                     )}
