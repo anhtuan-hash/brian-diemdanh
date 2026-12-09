@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { RUNTIME_CORE_VERSION } from '../config/version.js';
+import { IS_SANDBOX, SANDBOX_URL, SANDBOX_KEY, sandboxAuthOptions } from './attendanceSandbox.js';
 
 const runtimeEnv = import.meta.env || {};
-export const supabaseUrl = String(runtimeEnv.VITE_SUPABASE_URL || '').trim();
-export const supabaseAnonKey = String(runtimeEnv.VITE_SUPABASE_ANON_KEY || '').trim();
+export const supabaseUrl = IS_SANDBOX ? SANDBOX_URL : String(runtimeEnv.VITE_SUPABASE_URL || '').trim();
+export const supabaseAnonKey = IS_SANDBOX ? SANDBOX_KEY : String(runtimeEnv.VITE_SUPABASE_ANON_KEY || '').trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
@@ -351,7 +352,7 @@ async function egressAwareFetch(input, init) {
   if (isWeeklyPracticeMutation(originalRequest)) return runWeeklyPracticeMutation(originalRequest);
 
   const request = isRestRequest ? applyReadLimitCap(applySelectProjection(originalRequest)) : originalRequest;
-  const ttl = method === 'GET' && isRestRequest ? getHeavyReadTtl(request.url) : 0;
+  const ttl = !IS_SANDBOX && method === 'GET' && isRestRequest ? getHeavyReadTtl(request.url) : 0;
   if (!ttl) return fetchWithUsageLimitRetry(request);
 
   const key = cacheKeyFor(request);
@@ -384,7 +385,7 @@ async function egressAwareFetch(input, init) {
 
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
+      auth: IS_SANDBOX ? sandboxAuthOptions() : {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,

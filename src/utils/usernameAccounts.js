@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js';
+import { IS_SANDBOX } from './attendanceSandbox.js';
 
 export const INTERNAL_USERNAME_DOMAIN = 'accounts.brianenglish.studio';
 export const TEACHER_ACCOUNT_FUNCTION = 'teacher-accounts';
@@ -136,6 +137,7 @@ async function invokeEdgeTeacherAccounts(body) {
 }
 
 export async function invokeTeacherAccounts(body = {}) {
+  if (IS_SANDBOX) return invokeEdgeTeacherAccounts(body);
   const primary = await invokeVercelTeacherAccounts(body);
   if (!primary.unavailable) return primary;
 
