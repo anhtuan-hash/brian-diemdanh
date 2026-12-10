@@ -66,9 +66,9 @@ Deno.serve(async (request) => {
   if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
     return json({ message: 'Mật khẩu cần ít nhất 8 ký tự và tối đa 72 byte.' }, 400);
   }
-  if (!Array.isArray(permissions) || !permissions.length || permissions.length > knownPermissions.size
+  if (!Array.isArray(permissions) || permissions.length > knownPermissions.size
     || permissions.some((id) => typeof id !== 'string' || !knownPermissions.has(id))) {
-    return json({ message: 'Hãy chọn ít nhất một quyền Điểm danh hợp lệ.' }, 400);
+    return json({ message: 'Danh sách quyền Điểm danh không hợp lệ.' }, 400);
   }
 
   const selectedPermissions = [...new Set<string>(permissions)].sort();

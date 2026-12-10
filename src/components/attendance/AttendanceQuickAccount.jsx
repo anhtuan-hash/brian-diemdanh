@@ -6,7 +6,7 @@ export default function AttendanceQuickAccount({ client, sections, onCreated, on
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState(() => generateStrongPassword(16));
-  const [permissions, setPermissions] = useState([ATTENDANCE_PERMISSION_IDS.calendar, ATTENDANCE_PERMISSION_IDS.history]);
+  const [permissions, setPermissions] = useState([]);
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
@@ -25,7 +25,6 @@ export default function AttendanceQuickAccount({ client, sections, onCreated, on
     if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
       return setError('Mật khẩu cần ít nhất 8 ký tự. Hãy dùng mật khẩu ngắn hơn hoặc bấm Tạo mật khẩu khác.');
     }
-    if (!permissions.length) return setError('Hãy chọn ít nhất một quyền Điểm danh.');
 
     inFlight.current = true;
     setSaving(true);
@@ -38,7 +37,7 @@ export default function AttendanceQuickAccount({ client, sections, onCreated, on
         throw new Error(details?.message || 'Chưa kết nối được dịch vụ tạo tài khoản. Vui lòng thử lại.');
       }
       if (!data?.account?.id) throw new Error('Chưa xác nhận được tài khoản mới. Hãy tải lại danh sách.');
-      setCreated({ username: login, password });
+      setCreated({ username: login, password, readOnly: permissions.length === 0 });
       setPassword('');
       onCreated(data.account);
     } catch (failure) {
@@ -63,7 +62,7 @@ export default function AttendanceQuickAccount({ client, sections, onCreated, on
       <h2 id="attendance-quick-account-title">Tạo tài khoản nhanh</h2>
       {created ? (
         <>
-          <p role="status" className="attendance-account__notice">Đã tạo tài khoản và cấp quyền Điểm danh.</p>
+          <p role="status" className="attendance-account__notice">{created.readOnly ? 'Đã tạo tài khoản ở chế độ chỉ xem.' : 'Đã tạo tài khoản và cấp quyền Điểm danh.'}</p>
           <dl className="attendance-quick-account__credentials">
             <div><dt>Tên đăng nhập</dt><dd><code>{created.username}</code></dd></div>
             <div><dt>Mật khẩu</dt><dd><code>{created.password}</code></dd></div>
@@ -96,7 +95,8 @@ export default function AttendanceQuickAccount({ client, sections, onCreated, on
               </div>
             </div>
             <fieldset className="attendance-quick-account__permissions">
-              <legend>Quyền Điểm danh</legend>
+              <legend>Quyền Điểm danh (không bắt buộc)</legend>
+              {!permissions.length && <p role="status">Không chọn quyền: tài khoản mặc định chỉ xem.</p>}
               {sections.map(({ id, titleVi }) => (
                 <label key={id} className="attendance-permissions__option">
                   <input type="checkbox" checked={permissions.includes(id)} onChange={(event) => {
