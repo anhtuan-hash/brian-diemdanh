@@ -53,7 +53,7 @@ async function reload({ keepSelection = true } = {}) {
   classLoadState = 'loading';
   renderPanel();
   try {
-    const next = readOnly() ? await client.rpc('bes_viewer_workspace_read',{p_kind:'supplemental',p_offset:0}).then(({data,error})=>{if(error)throw error;return (data||[]).map(c=>({...c,teachers:c.teacherName?[{fullName:c.teacherName}]:[]}));}) : await loadSupplementalClasses(client, { includeArchived: true });
+    const next = readOnly() ? await client.rpc('bes_viewer_supplemental_classes',{p_include_archived:true}).then(({data,error})=>{if(error)throw error;return data||[];}) : await loadSupplementalClasses(client, { includeArchived: true });
     if (request !== classLoadRequest || !canBrowse()) return;
     classes = next;
     classLoadState = 'ready';
@@ -259,7 +259,7 @@ function renderPanel() {
   if (!host || !canBrowse()) return;
   const editorial = Boolean(document.querySelector('.attendance-shell.is-standalone'));
   const canReadHistory = hasAttendanceTabAccess(withAttendanceReadOnlyAccess(runtime?.profile), 'history');
-  const selected = readOnly() ? null : creatingClass ? emptyClass() : classes.find((item) => item.id === selectedClassId) || null;
+  const selected = creatingClass && !readOnly() ? emptyClass() : classes.find((item) => item.id === selectedClassId) || null;
   const classCount = classLoadState === 'ready' ? classes.filter((item) => !item.archivedAt).length : '—';
   const title = editorial
     ? `<div class="attendance-editorial-heading"><h1>Học bổ sung</h1><dl class="attendance-editorial-heading__metrics" aria-live="polite"><div class="is-primary"><dt>Lớp học</dt><dd>${classCount}</dd></div></dl></div>`
@@ -287,8 +287,11 @@ function renderPanel() {
     <main class="bes-supplemental-main">${selected ? classEditor(selected) : home}</main>
   </section>`;
   if(readOnly()) {
-    host.querySelectorAll('[data-action="create-class"],[data-action="delete-class"],[data-action="manage-class"],[data-action="attendance"]').forEach(b=>{b.disabled=true;});
-    host.querySelectorAll('[data-action="history"]').forEach(b=>{b.disabled=true;});
+    host.querySelectorAll('[data-action="create-class"],[data-action="delete-class"],[data-action="attendance"],[data-action="member-status"],[data-add-teacher],[data-remove-teacher],form button[type="submit"],form input,form textarea,form select,[data-import-members]').forEach(b=>{b.disabled=true;});
+    host.querySelectorAll('[data-action="manage-class"]').forEach(b=>{b.textContent='Xem chi tiết';b.addEventListener('click',()=>{selectedClassId=b.dataset.id||'';creatingClass=false;renderPanel();});});
+    host.querySelectorAll('[data-action="back-to-classes"]').forEach(b=>b.addEventListener('click',()=>{selectedClassId='';creatingClass=false;renderPanel();}));
+    host.querySelectorAll('[data-action="history"]').forEach(b=>b.addEventListener('click',()=>{const item=classes.find(c=>c.id===b.dataset.id);if(item)openHistory(item);}));
+    host.querySelectorAll('form').forEach(f=>f.addEventListener('submit',e=>e.preventDefault()));
     host.querySelector('[data-action="close"]')?.addEventListener('click',()=>{closePanel();window.location.hash='#/attendance?tab=calendar';});
     host.querySelector('[data-action="reload-classes"]')?.addEventListener('click',()=>void reload());
     host.querySelectorAll('[data-history-type]').forEach(b=>b.addEventListener('click',()=>openHistory(null,b.dataset.historyType)));

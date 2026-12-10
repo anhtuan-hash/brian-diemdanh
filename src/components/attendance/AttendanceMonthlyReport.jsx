@@ -128,7 +128,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
         if (includeSupplemental) {
           const supplementalFrom = mode === 'day' ? date : bounds.start;
           const supplementalTo = mode === 'day' ? date : bounds.next;
-          const supplementalResult = await client.rpc('bes_list_supplemental_history', { p_from: supplementalFrom, p_to: supplementalTo, p_query: '' });
+          const supplementalResult = await client.rpc(readOnly ? 'bes_viewer_supplemental_history' : 'bes_list_supplemental_history', { p_from: supplementalFrom, p_to: supplementalTo, p_query: '' });
           if (supplementalResult.error) throw supplementalResult.error;
           supplementalData = normalizeSupplementalReportData(supplementalResult.data || []);
         }

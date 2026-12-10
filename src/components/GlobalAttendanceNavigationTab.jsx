@@ -219,7 +219,7 @@ function normalizeSupplementalHistorySessions(rows = []) {
       total_students: Number(row?.totalStudents || participants.length || 0),
       present_count: presentCount + tardyCount,
       absent_count: Number(row?.absentCount || 0),
-      tardy_count: tardyCount,
+      tardy_count: tardyCount, late_count: tardyCount,
       note: row?.sessionNote || '',
       session_status: row?.status === 'cancelled' ? 'cancelled' : 'completed',
       lesson_periods: Number(row?.lessonPeriods ?? row?.lesson_periods ?? 1) || 1,
@@ -441,7 +441,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   const firstAllowedView = (standalone ? navigationTabs[0]?.tab : '')
     || (canUseQuickAttendance ? 'quick' : getFirstAllowedAttendanceTab(currentUser));
   const allowed = Boolean(currentUser?.id && (isAttendanceAdmin || hasAnyAttendanceAccess(currentUser)));
-  const canSeeSupplementalHistory = canManageSupplementalLearning(runtime);
+  const canSeeSupplementalHistory = defaultReadOnly || canManageSupplementalLearning(runtime);
   const canOpenQuickView = defaultReadOnly || canUseQuickAttendance || (canSeeSupplementalHistory && String(selectedClassId).startsWith('supplemental:'));
   const allowTeacherPeriodSelection = attendanceGlobalSettings.allowTeacherPeriodSelection === true;
   const reportOnlyCreator = !defaultReadOnly && hasAttendanceReportOverride && !canAccessAttendanceView('manage');
@@ -537,7 +537,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
       return;
     }
     try {
-      const rows = await loadSupplementalHistory(client, { from: '2000-01-01', to: today });
+      const rows = await loadSupplementalHistory(client, { from: '2000-01-01', to: today }, '', defaultReadOnly);
       setSupplementalHistorySessions(normalizeSupplementalHistorySessions(rows));
       setSupplementalHistoryError('');
     } catch (supplementalError) {
@@ -598,7 +598,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   async function refreshHistoryData() {
     if (!client || !runtime.ready || !runtime.session || !allowed) return;
     const [nextSessions] = await Promise.all([
-      listExtraAttendanceSessions(client),
+      defaultReadOnly ? readViewerSessions(client) : listExtraAttendanceSessions(client),
       refreshSupplementalHistory(),
     ]);
     setSessions(nextSessions);
@@ -2091,6 +2091,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
           {!loading && canAccessAttendanceView('calendar') && view === 'calendar' ? (
             <div className="attendance-calendar-layout">
               <AttendanceDailySchedule
+                readOnly={defaultReadOnly}
                 editorial={standalone}
                 classes={classes}
                 sessions={calendarSessions}

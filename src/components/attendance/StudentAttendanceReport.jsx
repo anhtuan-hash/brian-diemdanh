@@ -51,7 +51,7 @@ async function readHistory(client, from, to, includeSupplemental, activity, read
     }
   }
   if (needSupplemental) {
-    const {data, error} = await client.rpc('bes_list_supplemental_history', {p_from:from,p_to:to,p_query:''});
+    const {data, error} = await client.rpc(readOnly ? 'bes_viewer_supplemental_history' : 'bes_list_supplemental_history', {p_from:from,p_to:to,p_query:''});
     if (error) throw error;
     // The existing normalizer marks every non-cancelled item completed.
     // Feed it only actually confirmed sessions to avoid false absences.

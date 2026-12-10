@@ -138,8 +138,8 @@ export async function cancelSupplementalSession(client, sessionId, reason = '') 
 export async function deleteSupplementalAttendanceHistory(client, sessionId) {
   return rpc(client, 'bes_delete_supplemental_attendance_history', { p_session_id: sessionId });
 }
-export async function loadSupplementalAttendanceActivities(client, range = {}) {
-  const data = await rpc(client, 'bes_list_supplemental_attendance', { p_from: isoDate(range.from), p_to: isoDate(range.to) });
+export async function loadSupplementalAttendanceActivities(client, range = {}, readOnly = false) {
+  const data = await rpc(client, readOnly ? 'bes_viewer_supplemental_attendance' : 'bes_list_supplemental_attendance', { p_from: isoDate(range.from), p_to: isoDate(range.to) });
   return (Array.isArray(data) ? data : []).map(normalizeSupplementalActivity);
 }
 export async function beginSupplementalAttendance(client, sessionId) {
@@ -180,8 +180,8 @@ export async function updateSupplementalAttendanceSession(client, input = {}) {
     p_note: input.note || '',
   });
 }
-export async function loadSupplementalHistory(client, range = {}, query = '') {
-  return (await rpc(client, 'bes_list_supplemental_history', { p_from: isoDate(range.from), p_to: isoDate(range.to), p_query: query || '' })) || [];
+export async function loadSupplementalHistory(client, range = {}, query = '', readOnly = false) {
+  return (await rpc(client, readOnly ? 'bes_viewer_supplemental_history' : 'bes_list_supplemental_history', { p_from: isoDate(range.from), p_to: isoDate(range.to), p_query: query || '' })) || [];
 }
 export async function loadSupplementalStudentReport(client, range = {}, studentKey = null) {
   return (await rpc(client, 'bes_supplemental_student_report', { p_from: isoDate(range.from), p_to: isoDate(range.to), p_student_key: studentKey })) || [];

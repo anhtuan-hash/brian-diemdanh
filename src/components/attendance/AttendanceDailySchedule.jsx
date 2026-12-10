@@ -88,6 +88,7 @@ function latestSessionsByClass(sessions) {
 }
 
 export default function AttendanceDailySchedule({
+  readOnly = false,
   classes = [],
   sessions = [],
   date,
@@ -112,7 +113,7 @@ export default function AttendanceDailySchedule({
       const client = getRuntimeClient();
       const runtime = getRuntimeState();
       const selectedDate = String(date || '').slice(0, 10);
-      if (!client || !selectedDate || !canManageSupplementalLearning(runtime)) {
+      if (!client || !selectedDate || (!readOnly && !canManageSupplementalLearning(runtime))) {
         if (!disposed) {
           setSupplementalActivities([]);
           setSupplementalLoading(false);
@@ -122,7 +123,7 @@ export default function AttendanceDailySchedule({
       const token = ++requestToken;
       setSupplementalLoading(true);
       try {
-        const rows = await loadSupplementalAttendanceActivities(client, { from: selectedDate, to: selectedDate });
+        const rows = await loadSupplementalAttendanceActivities(client, { from: selectedDate, to: selectedDate }, readOnly);
         const managedRows = (rows || []).filter((activity) => activity.supplementalKind !== 'adhoc');
         if (!disposed && token === requestToken) setSupplementalActivities(managedRows);
       } catch {
