@@ -73,7 +73,7 @@ const CLASS_TEACHER_COLUMNS = 'id,class_id,teacher_id,teacher_name,teacher_email
 const SESSION_COLUMNS = 'id,class_id,class_type,class_name,subject,teacher_id,teacher_name,teacher_email,attendance_date,checked_at,checked_by,checked_by_name,total_students,present_count,absent_count,note,session_status,lesson_periods,cancellation_reason,teaching_room,teaching_time_range,proof_path,created_at';
 const RECORD_COLUMNS = 'id,session_id,class_id,member_id,member_key,student_code,student_full_name,school_class_name,status,recorded_at,absence_reason_code,absence_note';
 const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
-const STANDALONE_ATTENDANCE_TABS = ['quick', 'calendar', 'manage', 'history', 'report', 'archive'];
+const STANDALONE_ATTENDANCE_TABS = ['quick', 'calendar', 'manage', 'history', 'report', 'archive', 'supplemental'];
 
 function readStandaloneAttendanceTab() {
   const tab = new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
@@ -247,6 +247,36 @@ function normalizeSupplementalHistorySessions(rows = []) {
   });
 }
 
+// Dedicated browse-only surfaces never invoke create, update or delete RPCs.
+function AttendanceViewerSummary({client, kind}) {
+  const [offset,setOffset]=useState(0);
+  const [rows,setRows]=useState([]);
+  const [busy,setBusy]=useState(true);
+  const [error,setError]=useState('');
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setBusy(true);setError('');setRows([]);
+    (async()=>{
+      try {
+        if(!client) throw new Error('Chưa kết nối dữ liệu.');
+        const {data,error:rpcError}=await client.rpc('bes_attendance_viewer_summary',{p_kind:kind,p_offset:offset});
+        if(rpcError)throw rpcError;
+        if(active)setRows(Array.isArray(data)?data:[]);
+      } catch(e) { if(active)setError(e?.message || 'Chưa tải được dữ liệu.'); }
+      finally{if(active)setBusy(false);}
+    })();
+    return()=>{active=false;};
+  },[client,kind,offset,revision]);
+  const labels={completed:'Đã điểm danh',confirmed:'Đã điểm danh',cancelled:'Đã hủy',scheduled:'Đã lên lịch',draft:'Chưa chốt',archived:'Đã lưu trữ'};
+  return <section className="attendance-viewer-panel" style={{padding:'20px',background:'#fff',border:'1px solid #dedbd3',borderRadius:12}}>
+    <header><h2>{kind==='archive'?'Kho lưu trữ':'Học bổ sung'}</h2><p>Chế độ chỉ xem · dữ liệu tổng quan, không có thông tin cá nhân hoặc thao tác quản trị.</p></header>
+    <button className="ae-button" type="button" onClick={()=>setRevision(v=>v+1)} disabled={busy}>Làm mới</button>
+    {error?<p role="alert">{error}</p>:busy?<p role="status">Đang tải dữ liệu…</p>:rows.length===0?<p>Không có mục trong trang này.</p>:<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',marginTop:12,textAlign:'left'}}><thead><tr>{['Tên lớp / nhóm','Môn','Ngày','Trạng thái','Sĩ số','Có mặt','Vắng'].map(x=><th key={x} style={{padding:8,borderBottom:'1px solid #ddd'}}>{x}</th>)}</tr></thead><tbody>{rows.map(row=><tr key={row.kind+':'+row.id}>{[row.title,row.subject,row.day,labels[row.status]||row.status,row.total,row.present,row.absent].map((value,i)=><td key={i} style={{padding:8,borderBottom:'1px solid #eee'}}>{value??'—'}</td>)}</tr>)}</tbody></table></div>}
+    <div style={{display:'flex',gap:8,alignItems:'center',marginTop:12}}><button className="ae-button" type="button" disabled={busy||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-100))}>Trang trước</button><span>Trang {offset/100+1}</span><button className="ae-button" type="button" disabled={busy||rows.length<100} onClick={()=>setOffset(v=>v+100)}>Trang sau</button></div>
+  </section>;
+}
+
 export default function GlobalAttendanceNavigationTab({ currentUser, standalone = false, language = 'vi' }) {
   const runtime = useRuntimeCore();
   const client = getRuntimeClient();
@@ -368,7 +398,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   const defaultReadOnly = currentUser?.attendanceDefaultReadOnly === true;
   const canManageClassContent = isAttendanceAdmin || (!defaultReadOnly && hasAttendanceTabAccess(currentUser, 'manage'));
   const canAccessAttendanceView = (tabId) => isAttendanceAdmin || hasAttendanceTabAccess(currentUser, tabId)
-    || (defaultReadOnly && ['calendar', 'history', 'manage', 'report'].includes(tabId));
+    || (defaultReadOnly && ['calendar', 'history', 'manage', 'report', 'supplemental'].includes(tabId));
   const canDeleteAttendanceHistory = isAttendanceAdmin
     || hasExplicitPermissionId(currentUser, ATTENDANCE_PERMISSION_IDS.delete);
   const canUseAttendanceHistoryArchive = canDeleteAttendanceHistory;
@@ -380,10 +410,11 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
     || (!currentUser?.attendancePermissionsManaged && hasAttendanceReportOverride);
   const archiveTab = { id: 'attendance:archive', tab: 'archive', titleVi: 'Kho lưu trữ' };
   const availableAttendanceTabs = [
-    ...ATTENDANCE_PERMISSION_ITEMS.filter((item) => item.tab === 'quick' ? canUseQuickAttendance : canAccessAttendanceView(item.tab)),
-    ...(canOpenArchive ? [archiveTab] : []),
+    ...ATTENDANCE_PERMISSION_ITEMS.filter((item) => item.tab === 'quick' ? (canUseQuickAttendance || defaultReadOnly) : canAccessAttendanceView(item.tab)),
+    ...(defaultReadOnly ? [{ id:'attendance:viewer-supplemental', tab:'supplemental', titleVi:'Học bổ sung' }] : []),
+    ...(canOpenArchive || defaultReadOnly ? [archiveTab] : []),
   ];
-  const navigationTabs = standalone
+  const navigationTabs = standalone && !defaultReadOnly
     ? availableAttendanceTabs.filter((item) => item.tab !== 'quick')
     : availableAttendanceTabs;
   const archiveCount = archiveItems.length + classArchiveItems.length;
@@ -391,7 +422,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
     || (canUseQuickAttendance ? 'quick' : getFirstAllowedAttendanceTab(currentUser));
   const allowed = Boolean(currentUser?.id && (isAttendanceAdmin || hasAnyAttendanceAccess(currentUser)));
   const canSeeSupplementalHistory = canManageSupplementalLearning(runtime);
-  const canOpenQuickView = canUseQuickAttendance || (canSeeSupplementalHistory && String(selectedClassId).startsWith('supplemental:'));
+  const canOpenQuickView = defaultReadOnly || canUseQuickAttendance || (canSeeSupplementalHistory && String(selectedClassId).startsWith('supplemental:'));
   const allowTeacherPeriodSelection = attendanceGlobalSettings.allowTeacherPeriodSelection === true;
   const reportOnlyCreator = !defaultReadOnly && hasAttendanceReportOverride && !canAccessAttendanceView('manage');
   const attendanceTime = useAttendanceTimeSettings(client, workspaceVisible && allowed
@@ -475,7 +506,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
 
   useEffect(() => {
     if (!workspaceVisible || !allowed || !firstAllowedView) return;
-    const canOpenCurrentView = isQuickView ? canOpenQuickView : view === 'archive' ? canOpenArchive : canAccessAttendanceView(view);
+    const canOpenCurrentView = isQuickView ? canOpenQuickView : view === 'archive' ? (canOpenArchive || defaultReadOnly) : canAccessAttendanceView(view);
     if (!canOpenCurrentView) setView(firstAllowedView);
   }, [workspaceVisible, allowed, firstAllowedView, view, currentUser?.permissions, systemRole, canOpenQuickView]);
 
@@ -1066,7 +1097,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   }
 
   async function confirmAttendance() {
-    if (outsideTimeWindow) return;
+    if (defaultReadOnly || outsideTimeWindow) return;
     if (attendanceSource === 'supplemental') return confirmSupplementalSharedAttendance();
     if (!selectedClass || busy || !client || isDayLocked) return;
     if (!attendanceDate || isFutureDate) {
@@ -1158,7 +1189,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   }
 
   async function cancelClassSession() {
-    if (!selectedClass || busy || !client || isDayLocked || isFutureDate || outsideTimeWindow) return;
+    if (defaultReadOnly || !selectedClass || busy || !client || isDayLocked || isFutureDate || outsideTimeWindow) return;
     const reason = cancellationReason.trim();
     if (!reason) {
       setError('Vui lòng nhập Lý do hủy buổi học.');
@@ -1913,7 +1944,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
           {standalone && !useEditorialQuick && !editorialView && !showEditorialPage ? <>
             <AttendanceFeatureDeck items={navigationTabs} showSupplemental={canSeeSupplementalHistory} activeView={view}
               onNavigate={(nextView) => {
-                if (nextView === 'supplemental') {
+                if (nextView === 'supplemental' && !defaultReadOnly) {
                   const launcher = document.querySelector('.attendance-tabs .bes-supplemental-nav-tab');
                   if (launcher) launcher.click();
                   else setError('Phân hệ Học bổ sung đang được khởi tạo. Vui lòng chọn lại sau khi tải xong.');
@@ -1923,7 +1954,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
               }} />
           </> : null}
 
-          {useEditorialQuick && !isCalendarRollCall ? <header className="attendance-editorial-masthead">
+          {useEditorialQuick && !defaultReadOnly && !isCalendarRollCall ? <header className="attendance-editorial-masthead">
             <h1>Điểm danh</h1>
             {editorialRollCallMetrics}
           </header> : null}
@@ -1936,7 +1967,22 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
             setView('calendar');
           }}><span aria-hidden="true">←</span> Về lịch điểm danh</button> : null}
 
-          {!loading && canOpenQuickView && isQuickView ? (
+          {!loading && defaultReadOnly && isQuickView ? (
+            <section className="attendance-viewer-panel" style={{padding:20,background:'#fff',border:'1px solid #dedbd3',borderRadius:12}}>
+              <h2>Phiếu điểm danh · Chỉ xem</h2>
+              <div className="attendance-session-controls">
+                <label><span>Lớp</span><select value={selectedClassId} onChange={e=>{setDayLookup(null);setSelectedClassId(e.target.value);}}><option value="">Chọn lớp</option>{activeClasses.map(c=><option key={c.id} value={c.id}>{c.class_name} · {c.subject}</option>)}</select></label>
+                <label><span>Ngày</span><input type="date" value={attendanceDate} max={today} onChange={e=>{if(e.target.value){setDayLookup(null);setAttendanceDate(e.target.value);}}}/></label>
+              </div>
+              {!selectedClass?<p>Chọn lớp được phép xem.</p>:selectedDayLookup?.status!=='ready'?<p role="status">{selectedDayLookup?.status==='error'?'Chưa tải được phiếu điểm danh.':'Đang tải phiếu điểm danh…'}</p>:<>
+                <h3>{selectedClass.class_name}</h3>
+                <p>{daySession?.session_status==='completed'?'Đã điểm danh':daySession?.session_status==='cancelled'?'Buổi học đã hủy':'Chưa điểm danh'}{daySession?.session_status==='completed'?' · Có mặt '+daySession.present_count+'/'+daySession.total_students+' · Vắng '+daySession.absent_count:''}</p>
+                <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left',borderCollapse:'collapse'}}><thead><tr><th>Học sinh</th><th>Lớp chính khóa</th><th>Trạng thái</th></tr></thead><tbody>{(daySession?.session_status==='completed'?dayRecords:selectedMembers).map((row,i)=><tr key={row.id||row.member_key||i}><td style={{padding:8,borderBottom:'1px solid #eee'}}>{row.student_full_name}</td><td>{row.school_class_name||'—'}</td><td>{daySession?.session_status==='completed'?attendanceStatusLabel(row.status):'—'}</td></tr>)}</tbody></table></div>
+              </>}
+            </section>
+          ) : null}
+          {!loading && defaultReadOnly && (view==='archive'||view==='supplemental') ? <AttendanceViewerSummary key={view} client={client} kind={view}/> : null}
+          {!loading && !defaultReadOnly && canOpenQuickView && isQuickView ? (
             <div className="attendance-quick-layout" data-no-class-list={!showClassPicker || undefined}
               data-calendar-roll-call={isCalendarRollCall || undefined}
               style={showClassPicker ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
@@ -2059,7 +2105,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                     openSessionFromCalendar(session);
                     return;
                   }
-                  if (!canUseQuickAttendance) {
+                  if (!canUseQuickAttendance && !defaultReadOnly) {
                     setNotice('Bạn chưa có quyền điểm danh buổi học này.');
                     return;
                   }

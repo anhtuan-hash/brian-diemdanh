@@ -173,7 +173,7 @@ export default function AttendanceSite() {
                 {route === 'permissions' && <AttendancePermissions />}
                 {route === 'security' && <AttendanceAdminSecurity required={user.attendanceMfaRequired} />}
                 {route === 'settings' && <AttendanceTeacherSettings />}
-                {route === 'attendance' && <AttendanceWorkspace key={JSON.stringify(user.permissions.allowed)} currentUser={user} language="vi" />}
+                {route === 'attendance' && <AttendanceWorkspace key={JSON.stringify([user.id,user.attendancePermissionsManaged,user.permissions.allowed])} currentUser={user} language="vi" />}
               </main>
             </AdminMfaSecurity>
           ) : (
