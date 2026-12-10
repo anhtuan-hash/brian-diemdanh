@@ -248,7 +248,7 @@ function normalizeSupplementalHistorySessions(rows = []) {
 }
 
 // Dedicated browse-only surfaces never invoke create, update or delete RPCs.
-function AttendanceViewerSummary({client, kind}) {
+export function AttendanceViewerSummary({client, kind}) {
   const [offset,setOffset]=useState(0);
   const [rows,setRows]=useState([]);
   const [busy,setBusy]=useState(true);
