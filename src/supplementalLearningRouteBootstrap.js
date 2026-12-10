@@ -1,6 +1,7 @@
 import './attendanceHistoryPostConfirmBridge.js';
 import { ensureRuntimeReady, getRuntimeState, subscribeRuntime } from './services/runtime/core.js';
 import { canManageSupplementalLearning } from './supplementalAccess.js';
+import { isDefaultAttendanceReadOnly } from './utils/attendanceReadonlyAccess.js';
 
 const INSTALL_KEY = '__besSupplementalLearningRouteBootstrapInstalled';
 let loaded = false;
@@ -24,6 +25,7 @@ function clearSupplementalUi() {
 }
 
 async function ensureSupplementalAttendance() {
+  if (isAttendanceRoute() && isDefaultAttendanceReadOnly((runtime || getRuntimeState())?.profile)) return null;
   if (!isAttendanceRoute() || !canManageSupplementalLearning(runtime || getRuntimeState())) {
     clearSupplementalUi();
     return null;
@@ -63,7 +65,7 @@ async function install() {
 
   subscribeRuntime((next) => {
     runtime = next || getRuntimeState();
-    if (!canManageSupplementalLearning(runtime)) clearSupplementalUi();
+    if (!canManageSupplementalLearning(runtime) && !isDefaultAttendanceReadOnly(runtime?.profile)) clearSupplementalUi();
     else if (isAttendanceRoute()) void ensureSupplementalAttendance();
   });
 

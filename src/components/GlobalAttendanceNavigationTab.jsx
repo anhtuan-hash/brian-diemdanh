@@ -415,6 +415,12 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   const canDeleteAttendanceHistory = isAttendanceAdmin
     || hasExplicitPermissionId(currentUser, ATTENDANCE_PERMISSION_IDS.delete);
   const canUseAttendanceHistoryArchive = canDeleteAttendanceHistory;
+  useEffect(()=>{
+    if(!standalone || !defaultReadOnly || view!=='supplemental') return;
+    let active=true;let close;
+    import('../supplementalLearningBootstrap.js').then(m=>{if(active){close=m.closeSupplementalViewer;m.openSupplementalViewer();}}).catch(e=>{if(active)setError(e?.message||'Không thể tải Học bổ sung.');});
+    return()=>{active=false;close?.();};
+  },[standalone,defaultReadOnly,view]);
   const canUseClassArchive = isAttendanceAdmin || (canManageClassContent
     && (!currentUser?.attendancePermissionsManaged || canUseAttendanceHistoryArchive));
   const canOpenArchive = defaultReadOnly || canUseAttendanceHistoryArchive || canUseClassArchive;
@@ -1907,7 +1913,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
       <span>{isCancelledSession ? 'Tiết · đã hủy' : 'Có mặt'}</span>
     </div>
     {!isCancelledSession ? <>
-      <div className="attendance-editorial-metric"><strong>{daySession ? (daySession.late_count ?? (defaultReadOnly && !selectedClass?.can_view_details ? '—' : attendanceSummary(dayRecords).late)) : defaultReadOnly ? '—' : summary.late}</strong><span>Đi trễ</span></div>
+      <div className="attendance-editorial-metric"><strong>{daySession ? (daySession.late_count ?? sessions.find(s=>s.id===daySession.id)?.late_count ?? (defaultReadOnly && !selectedClass?.can_view_details ? '—' : attendanceSummary(dayRecords).late)) : defaultReadOnly ? '—' : summary.late}</strong><span>Đi trễ</span></div>
       <div className="attendance-editorial-metric"><strong>{daySession?.absent_count ?? (defaultReadOnly ? '—' : summary.absent)}</strong><span>Vắng</span></div>
     </> : null}
   </div> : null;
@@ -1981,7 +1987,6 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
             setView('calendar');
           }}><span aria-hidden="true">←</span> Về lịch điểm danh</button> : null}
 
-          {!loading && defaultReadOnly && view==='supplemental' ? <AttendanceViewerSummary key={view} client={client} kind={view}/> : null}
           {!loading && canOpenQuickView && isQuickView ? (
             <div className="attendance-quick-layout" data-no-class-list={!showClassPicker || undefined}
               data-calendar-roll-call={isCalendarRollCall || undefined}
@@ -2164,7 +2169,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
               setNotice={setNotice}
               onSelectClass={setSelectedClassId}
               createClassAction={canManageClassContent ? <AttendanceClassCreation client={client} disabled={busy} onCreated={onClassCreated} /> : null}
-              onOpenSupplemental={canSeeSupplementalHistory ? () => {
+              onOpenSupplemental={defaultReadOnly ? () => openAttendanceTab('supplemental') : canSeeSupplementalHistory ? () => {
                 const launcher = attendanceTabsRef.current?.querySelector('.bes-supplemental-nav-tab');
                 if (launcher) launcher.click();
                 else setError('Phân hệ Học bổ sung đang được khởi tạo. Vui lòng chọn lại sau khi tải xong.');

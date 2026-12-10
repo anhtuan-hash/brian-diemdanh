@@ -553,7 +553,7 @@ export default function AttendanceClassManagementWorkspace({
           </button>
         </header>
 
-        <AttendanceClassEditor
+        {selectedClass.can_view_details === false ? <p className="ae-message">Danh sách cá nhân học sinh giới hạn theo phân công lớp.</p> : <AttendanceClassEditor
           client={client}
           selectedClass={selectedClass}
           members={visibleMembers}
@@ -572,7 +572,7 @@ export default function AttendanceClassManagementWorkspace({
           showEditButton={false}
           showClassInfo={editingClass}
           memberTableVariant="mockup"
-        />
+        />}
 
         <footer className="ae-class-detail__pagination">
           <strong role="status">{visibleMembers.length

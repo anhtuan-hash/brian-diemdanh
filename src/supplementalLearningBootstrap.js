@@ -4,7 +4,7 @@ import { readSheet } from 'read-excel-file/browser';
 import { ensureRuntimeReady, getRuntimeClient, getRuntimeState, subscribeRuntime } from './services/runtime/core.js';
 import { canManageSupplementalLearning } from './supplementalAccess.js';
 import { hasAttendanceTabAccess } from './utils/permissions.js';
-import { withAttendanceReadOnlyAccess } from './utils/attendanceReadonlyAccess.js';
+import { isDefaultAttendanceReadOnly, withAttendanceReadOnlyAccess } from './utils/attendanceReadonlyAccess.js';
 import {
   deleteSupplementalClass,
   loadSupplementalClasses,
@@ -29,6 +29,8 @@ let creatingClass = false;
 let returnAttendanceHash = '#/attendance';
 
 const canManage = () => canManageSupplementalLearning(runtime || {});
+const readOnly = () => isDefaultAttendanceReadOnly(runtime?.profile);
+const canBrowse = () => canManage() || readOnly();
 const today = () => new Date().toISOString().slice(0, 10);
 const fold = (value) => String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -46,19 +48,19 @@ function setMessage(text = '', tone = 'ok') {
 }
 
 async function reload({ keepSelection = true } = {}) {
-  if (!client || !canManage()) return;
+  if (!client || !canBrowse()) return;
   const request = ++classLoadRequest;
   classLoadState = 'loading';
   renderPanel();
   try {
-    const next = await loadSupplementalClasses(client, { includeArchived: true });
-    if (request !== classLoadRequest || !canManage()) return;
+    const next = readOnly() ? await client.rpc('bes_viewer_workspace_read',{p_kind:'supplemental',p_offset:0}).then(({data,error})=>{if(error)throw error;return (data||[]).map(c=>({...c,teachers:c.teacherName?[{fullName:c.teacherName}]:[]}));}) : await loadSupplementalClasses(client, { includeArchived: true });
+    if (request !== classLoadRequest || !canBrowse()) return;
     classes = next;
     classLoadState = 'ready';
     if (keepSelection && selectedClassId && !classes.some((item) => item.id === selectedClassId)) selectedClassId = '';
     renderPanel();
   } catch (error) {
-    if (request !== classLoadRequest || !canManage()) return;
+    if (request !== classLoadRequest || !canBrowse()) return;
     classLoadState = 'error';
     setMessage(error?.message || 'Không thể tải dữ liệu Lớp học bổ sung.', 'error');
     renderPanel();
@@ -82,6 +84,7 @@ function restoreSupplementalRoute() {
 }
 function ensureLauncher() {
   const tabs = document.querySelector('.attendance-tabs');
+  if (readOnly()) { document.querySelector('.bes-supplemental-nav-tab')?.remove(); return; }
   if (!tabs || !canManage()) {
     document.querySelector('.bes-supplemental-nav-tab')?.remove();
     document.getElementById(HOST_ID)?.remove();
@@ -102,7 +105,7 @@ function ensureLauncher() {
 }
 
 function openPanel() {
-  if (!canManage()) return;
+  if (!canBrowse()) return;
   if (document.querySelector('.attendance-shell.is-standalone') && window.location.hash.split('?')[0] === '#/attendance') {
     if (!shouldRestoreSupplementalRoute()) returnAttendanceHash = window.location.hash;
     window.history.replaceState(null, '', '#/attendance?tab=supplemental');
@@ -253,10 +256,10 @@ function classEditor(item) {
 
 function renderPanel() {
   const host = document.getElementById(HOST_ID);
-  if (!host || !canManage()) return;
+  if (!host || !canBrowse()) return;
   const editorial = Boolean(document.querySelector('.attendance-shell.is-standalone'));
   const canReadHistory = hasAttendanceTabAccess(withAttendanceReadOnlyAccess(runtime?.profile), 'history');
-  const selected = creatingClass ? emptyClass() : classes.find((item) => item.id === selectedClassId) || null;
+  const selected = readOnly() ? null : creatingClass ? emptyClass() : classes.find((item) => item.id === selectedClassId) || null;
   const classCount = classLoadState === 'ready' ? classes.filter((item) => !item.archivedAt).length : '—';
   const title = editorial
     ? `<div class="attendance-editorial-heading"><h1>Học bổ sung</h1><dl class="attendance-editorial-heading__metrics" aria-live="polite"><div class="is-primary"><dt>Lớp học</dt><dd>${classCount}</dd></div></dl></div>`
@@ -283,6 +286,15 @@ function renderPanel() {
     ${message ? `<div class="bes-supplemental-message" role="status" data-tone="${classLoadState === 'error' ? 'error' : 'ok'}">${esc(message)}</div>` : ''}
     <main class="bes-supplemental-main">${selected ? classEditor(selected) : home}</main>
   </section>`;
+  if(readOnly()) {
+    host.querySelectorAll('[data-action="create-class"],[data-action="delete-class"],[data-action="manage-class"],[data-action="attendance"]').forEach(b=>{b.disabled=true;});
+    host.querySelectorAll('[data-action="history"]').forEach(b=>{b.disabled=true;});
+    host.querySelector('[data-action="close"]')?.addEventListener('click',()=>{closePanel();window.location.hash='#/attendance?tab=calendar';});
+    host.querySelector('[data-action="reload-classes"]')?.addEventListener('click',()=>void reload());
+    host.querySelectorAll('[data-history-type]').forEach(b=>b.addEventListener('click',()=>openHistory(null,b.dataset.historyType)));
+    host.querySelector('[data-class-search]')?.addEventListener('input',event=>{classQuery=event.target.value||'';renderPanel();document.querySelector('[data-class-search]')?.focus();});
+    return;
+  }
   bindPanel(host, selected);
 }
 
@@ -451,6 +463,8 @@ async function install() {
     if (shouldRestoreSupplementalRoute()) restoreSupplementalRoute();
     else if (document.querySelector('.attendance-shell.is-standalone')) closePanel();
   });
-  subscribeRuntime((next) => { runtime = next || getRuntimeState(); client = getRuntimeClient(); ensureLauncher(); if (!canManage()) closePanel(); });
+  subscribeRuntime((next) => { runtime = next || getRuntimeState(); client = getRuntimeClient(); ensureLauncher(); if (!canBrowse()) closePanel(); });
 }
+export function openSupplementalViewer(){runtime=getRuntimeState();client=getRuntimeClient();if(readOnly())openPanel();}
+export function closeSupplementalViewer(){if(readOnly())closePanel();}
 if (typeof window !== 'undefined' && typeof document !== 'undefined') install();
