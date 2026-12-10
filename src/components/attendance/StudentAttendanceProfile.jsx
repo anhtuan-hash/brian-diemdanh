@@ -70,7 +70,7 @@ function Metric({tone,icon:Icon,value,label}) {
   </article>;
 }
 export default function StudentAttendanceProfile({
-  student, from, to, loading=false, onBack, onMonthChange, onExcel, onPdf, language='vi',
+  student, from, to, loading=false, onBack, onMonthChange, onExcel, onPdf, language='vi', canExportReports=true,
 }) {
   const headingRef=useRef(null);
   const [shareStatus,setShareStatus]=useState('');
@@ -175,8 +175,8 @@ export default function StudentAttendanceProfile({
         </section>
         <section className="sap-export" aria-label="Xuất báo cáo cá nhân">
           <h2><Download size={17}/> Công cụ báo cáo</h2>
-          <button type="button" onClick={onExcel}><FileSpreadsheet size={19}/> Xuất Excel cá nhân</button>
-          <button type="button" className="sap-export__primary" onClick={onPdf}><Printer size={19}/> In / Lưu PDF cá nhân</button>
+          <button type="button" disabled={!canExportReports || loading} onClick={onExcel}><FileSpreadsheet size={19}/> Xuất Excel cá nhân</button>
+          <button type="button" className="sap-export__primary" disabled={!canExportReports || loading} onClick={onPdf}><Printer size={19}/> In / Lưu PDF cá nhân</button>
           <button type="button" onClick={share}><Share2 size={19}/> Chia sẻ bản tóm tắt</button>
           {shareStatus?<p role="status" className="sap-share-status">{shareStatus}</p>:null}
           <p className="sap-export__privacy">Báo cáo chứa dữ liệu học sinh. Chỉ chia sẻ với người có quyền tiếp nhận.</p>

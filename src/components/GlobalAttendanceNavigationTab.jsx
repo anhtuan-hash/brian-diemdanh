@@ -2197,7 +2197,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
               </button>
             </div>
           )}
-          {!loading && canAccessAttendanceView('report') && view === 'report' ? <AttendanceMonthlyReport client={client} language={language} classes={classes} includeSupplemental={canSeeSupplementalHistory} readOnly={defaultReadOnly} viewerSessions={sessions} month={reportMonth} onMonthChange={setReportMonth} onError={setError} /> : null}
+          {!loading && canAccessAttendanceView('report') && view === 'report' ? <AttendanceMonthlyReport client={client} language={language} classes={classes} includeSupplemental={canSeeSupplementalHistory} readOnly={defaultReadOnly} canExportReports={defaultReadOnly || isAttendanceAdmin || hasAttendanceTabAccess(currentUser,'report')} viewerSessions={sessions} month={reportMonth} onMonthChange={setReportMonth} onError={setError} /> : null}
 
           {canOpenArchive && view === 'archive' ? <AttendanceArchivePanel
             items={defaultReadOnly || canUseAttendanceHistoryArchive ? archiveItems : []}

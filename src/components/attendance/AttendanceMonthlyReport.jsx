@@ -71,7 +71,7 @@ function automaticRemarks(report) {
   return `Trong kỳ báo cáo có ${report.metrics.completedSessions} buổi đã dạy, tổng ${String(report.metrics.totalPeriods).replace('.', ',')} tiết; tỷ lệ chuyên cần đạt ${attendance}.${cancelled}`;
 }
 
-export default function AttendanceMonthlyReport({ client, classes = [], month, onMonthChange, onError, includeSupplemental = false, readOnly = false, viewerSessions = null, language = 'vi' }) {
+export default function AttendanceMonthlyReport({ client, classes = [], month, onMonthChange, onError, includeSupplemental = false, readOnly = false, canExportReports = true, viewerSessions = null, language = 'vi' }) {
   const [mode, setMode] = useState('month');
   const [date, setDate] = useState(vietnamDateString());
   const [sessions, setSessions] = useState([]);
@@ -87,7 +87,8 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
   const [generalRemarks, setGeneralRemarks] = useState('');
   const remarksDirty = useRef(false);
   const teacherTrackRef = useRef(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [reportLoadError, setReportLoadError] = useState('');
   const [reportDimension, setReportDimension] = useState('teacher');
 
   useEffect(() => {
@@ -113,6 +114,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
       if (mode === 'month' && !bounds) return;
       if (mode === 'day' && !date) return;
       setLoading(true);
+      setReportLoadError('');
       try {
         let sessionQuery = client.from('bes_extra_attendance_sessions')
           .select(REPORT_SESSION_COLUMNS)
@@ -162,7 +164,10 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
           remarksDirty.current = false;
         }
       } catch (error) {
-        if (!cancelled) onError?.(error?.message || 'Không thể tải báo cáo điểm danh.');
+        if (!cancelled) {
+          const message=error?.message || 'Không thể tải báo cáo điểm danh.';
+          setReportLoadError(message);onError?.(message);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -259,14 +264,15 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
 
   if (!isTeacherReport) {
     return <StudentAttendanceReport client={client} language={language} month={month}
-      includeSupplemental={includeSupplemental} readOnly={readOnly} viewerSessions={viewerSessions} activityType={activityType} reporterName={reporterName}
+      includeSupplemental={includeSupplemental} readOnly={readOnly} canExportReports={canExportReports} viewerSessions={viewerSessions} activityType={activityType} reporterName={reporterName}
       reporterTitle={reporterTitle} onReporterNameChange={updateReporterName}
       onReporterTitleChange={updateReporterTitle} onError={onError} reportControls={reportControls} />;
   }
 
   return (
     <section className="ae-report" aria-label="Báo cáo điểm danh">
-      {readOnly && <p className="ae-message">Dữ liệu thật toàn trường · chỉ xem. Ghi chú riêng và nhật ký điều chỉnh theo quyền phân công lớp.</p>}
+      {readOnly && <p className="ae-message">Chỉ xem · Được xuất báo cáo Excel/PDF theo bộ lọc hiện tại. Ghi chú riêng và nhật ký điều chỉnh theo quyền phân công lớp.</p>}
+      {reportLoadError && <p role="alert" className="ae-message">{reportLoadError}</p>}
       <AttendanceEditorialHeading title="Báo cáo" className="ae-heading--report" metrics={metrics} />
       <div className="ae-report__filters ae-field-row">
         {reportControls}
@@ -338,8 +344,9 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
             <div className="ae-section-heading">
               <h2 id="ae-report-sessions-title">Chi tiết buổi học</h2>
               <div className="ae-actions">
-                <button type="button" className="ae-button" onClick={() => downloadAttendanceReportXlsx(report, exportFilters)}>Xuất Excel</button>
-                <button type="button" className="ae-button ae-button--primary" onClick={async () => {
+                <button type="button" className="ae-button" disabled={!canExportReports || loading || Boolean(reportLoadError)} onClick={() => { if (!canExportReports || loading || reportLoadError) return; try { downloadAttendanceReportXlsx(report, exportFilters); } catch (error) { onError?.(error.message); } }}>Xuất Excel</button>
+                <button type="button" className="ae-button ae-button--primary" disabled={!canExportReports || loading || Boolean(reportLoadError)} onClick={async () => {
+                  if (!canExportReports || loading || reportLoadError) return;
                   try { await printAttendanceReportPdf(report, exportFilters); } catch (error) { onError?.(error.message); }
                 }}>Xuất PDF báo cáo</button>
               </div>

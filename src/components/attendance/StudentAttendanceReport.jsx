@@ -65,7 +65,7 @@ async function readHistory(client, from, to, includeSupplemental, activity, read
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 
-export default function StudentAttendanceReport({client, month, onError, includeSupplemental=true, activityType='all', reporterName='', reporterTitle='', onReporterNameChange, onReporterTitleChange, language='vi', reportControls, readOnly=false, viewerSessions=null}) {
+export default function StudentAttendanceReport({client, month, onError, includeSupplemental=true, activityType='all', reporterName='', reporterTitle='', onReporterNameChange, onReporterTitleChange, language='vi', reportControls, readOnly=false, canExportReports=true, viewerSessions=null}) {
   const [from,setFrom] = useState(()=>monthStart(month));
   const [to,setTo] = useState(()=>monthEnd(month));
   const category = activityType;
@@ -201,16 +201,16 @@ export default function StudentAttendanceReport({client, month, onError, include
   const exportStudents = checked.length ? students.filter(s=>checked.includes(s.key)) : students;
   const params = {from,to,activityType:category,reporterName,reporterTitle};
   const chooseAll = (checkedValue)=>setChecked(checkedValue?students.map(s=>s.key):[]);
-  const doExcel = ()=>{try{downloadStudentAttendanceExcel(exportStudents,params);}catch(e){onError?.(e.message);}};
-  const doPdf = async ()=>{try{await printStudentAttendancePdf(exportStudents,params);}catch(e){onError?.(e.message);}};
+  const doExcel = ()=>{if(!hasExport)return;try{downloadStudentAttendanceExcel(exportStudents,params);}catch(e){onError?.(e.message);}};
+  const doPdf = async ()=>{if(!hasExport)return;try{await printStudentAttendancePdf(exportStudents,params);}catch(e){onError?.(e.message);}};
   const options = (data,selector)=>data.map(s=><option key={selector(s)} value={selector(s)}>{selector(s)}</option>);
   const individualExcel = () => {
-    if (!selected || loading) return;
+    if (!selected || loading || error || !canExportReports) return;
     try { downloadStudentAttendanceExcel([selected],params); }
     catch (error) { onError?.(error?.message || 'Không xuất được Excel cá nhân.'); }
   };
   const individualPdf = async () => {
-    if (!selected || loading) return;
+    if (!selected || loading || error || !canExportReports) return;
     try { await printStudentAttendancePdf([selected],params); }
     catch (error) { onError?.(error?.message || 'Không xuất được PDF cá nhân.'); }
   };
@@ -222,7 +222,7 @@ export default function StudentAttendanceReport({client, month, onError, include
     { label: 'Chuyên cần', value: rate(result.totals.rate) },
     { label: 'Cần theo dõi', value: numberFormat.format(result.totals.atRisk) },
   ].map((metric) => canShowData ? metric : { ...metric, value: null });
-  const hasExport = Boolean(canShowData && exportStudents.length);
+  const hasExport = Boolean(canExportReports && canShowData && exportStudents.length);
 
   return (
     <section className="ae-report ae-student-report" aria-label="Báo cáo theo học sinh">
@@ -235,7 +235,7 @@ export default function StudentAttendanceReport({client, month, onError, include
         </div>}
       </div>
 
-      {selected ? <StudentAttendanceProfile language={language} student={selected} from={from} to={to} loading={loading}
+      {selected ? <StudentAttendanceProfile language={language} student={selected} from={from} to={to} loading={loading} canExportReports={canExportReports && Boolean(canShowData)}
         onBack={closeProfile} onMonthChange={changeProfileMonth} onExcel={individualExcel} onPdf={individualPdf} /> : <>
         <div className="ae-field-row ae-student-report__filters" aria-label="Bộ lọc học sinh">
           <label><span>Từ ngày</span><input type="date" lang="vi" value={from} onChange={e=>setFrom(e.target.value)} /></label>
