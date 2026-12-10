@@ -70,7 +70,7 @@ function automaticRemarks(report) {
   return `Trong kỳ báo cáo có ${report.metrics.completedSessions} buổi đã dạy, tổng ${String(report.metrics.totalPeriods).replace('.', ',')} tiết; tỷ lệ chuyên cần đạt ${attendance}.${cancelled}`;
 }
 
-export default function AttendanceMonthlyReport({ client, classes = [], month, onMonthChange, onError, includeSupplemental = false, language = 'vi' }) {
+export default function AttendanceMonthlyReport({ client, classes = [], month, onMonthChange, onError, includeSupplemental = false, readOnly = false, viewerSessions = null, language = 'vi' }) {
   const [mode, setMode] = useState('month');
   const [date, setDate] = useState(vietnamDateString());
   const [sessions, setSessions] = useState([]);
@@ -118,7 +118,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
           .order('attendance_date', { ascending: true });
         if (mode === 'day') sessionQuery = sessionQuery.eq('attendance_date', date);
         else sessionQuery = sessionQuery.gte('attendance_date', bounds.start).lt('attendance_date', bounds.next);
-        const sessionResult = await sessionQuery;
+        const sessionResult = readOnly ? {data:(viewerSessions||[]).filter(s=>mode==='day'?s.attendance_date===date:s.attendance_date>=bounds.start&&s.attendance_date<bounds.next)} : await sessionQuery;
         if (sessionResult.error) throw sessionResult.error;
         const extraSessions = sessionResult.data || [];
         const sessionIds = extraSessions.map((row) => row.id);
@@ -164,7 +164,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
     }
     load();
     return () => { cancelled = true; };
-  }, [client, mode, month, date, includeSupplemental]);
+  }, [client, mode, month, date, includeSupplemental, readOnly, viewerSessions]);
 
   const reportClasses = useMemo(() => [...classes, ...supplementalClasses], [classes, supplementalClasses]);
   const teachers = useMemo(() => uniqueReportTeachers(sessions, month, { mode, date }), [sessions, month, mode, date]);
@@ -261,6 +261,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
 
   return (
     <section className="ae-report" aria-label="Báo cáo điểm danh">
+      {readOnly && <p className="ae-message">Dữ liệu tổng hợp toàn trường; chi tiết học sinh và nhật ký điều chỉnh giới hạn theo phân công lớp.</p>}
       <AttendanceEditorialHeading title="Báo cáo" className="ae-heading--report" metrics={metrics} />
       <div className="ae-report__filters ae-field-row">
         {reportControls}
@@ -381,7 +382,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
                     <td>{row.teaching_room || 'Chưa ghi'}</td>
                   </tr>
                 ))}
-                {report.absenceRows.length === 0 && <tr><td colSpan={11}>Không có học sinh vắng trong dữ liệu phù hợp bộ lọc.</td></tr>}</tbody>
+                {report.absenceRows.length === 0 && <tr><td colSpan={11}>{readOnly ? 'Không có chi tiết học sinh trong phạm vi được phép xem.' : 'Không có học sinh vắng trong dữ liệu phù hợp bộ lọc.'}</td></tr>}</tbody>
               </table>
             </div>
           </section>

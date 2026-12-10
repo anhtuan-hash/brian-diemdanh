@@ -153,6 +153,7 @@ export function buildAttendanceReport({
     if (record?.status !== 'late' || !completedIds.has(sessionId)) return;
     lateCountBySession.set(sessionId, (lateCountBySession.get(sessionId) || 0) + 1);
   });
+  completed.forEach(s=>{if(s.late_count != null)lateCountBySession.set(String(s.id),Number(s.late_count));});
   const lateInstances = [...lateCountBySession.values()].reduce((sum, count) => sum + count, 0);
   const presentInstances = completed.reduce((sum, session) => sum + session.present_count, 0);
   const absentInstances = completed.reduce((sum, session) => sum + session.absent_count, 0);

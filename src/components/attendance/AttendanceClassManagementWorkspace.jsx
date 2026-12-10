@@ -414,8 +414,8 @@ export default function AttendanceClassManagementWorkspace({
     : teacher.split(',').map((name) => name.trim()).filter(Boolean);
   const teacherCount = countTeachers(teacher);
   const isActive = selectedClass.active !== false;
-  const activeMemberCount = allSelectedMembers.filter((member) => member.active !== false).length;
-  const inactiveMemberCount = allSelectedMembers.length - activeMemberCount;
+  const activeMemberCount = selectedClass.member_count ?? allSelectedMembers.filter((member) => member.active !== false).length;
+  const inactiveMemberCount = Math.max(0,allSelectedMembers.length - activeMemberCount);
 
   const pageCount = Math.max(1, Math.ceil(filteredManagementMembers.length / ROSTER_PAGE_SIZE));
   const activePage = Math.min(rosterPage, pageCount);
@@ -539,7 +539,7 @@ export default function AttendanceClassManagementWorkspace({
         <header className="ae-section-heading ae-class-detail__roster-header">
           <div>
             <h2 id="ae-class-roster-title">Danh sách học sinh</h2>
-            <p>{activeMemberCount} đang học · {inactiveMemberCount} đã nghỉ · {allSelectedMembers.length} hồ sơ</p>
+            <p>{selectedClass.can_view_details === false ? `${activeMemberCount} đang học · Hồ sơ cá nhân giới hạn theo phân công lớp` : `${activeMemberCount} đang học · ${inactiveMemberCount} đã nghỉ · ${allSelectedMembers.length} hồ sơ`}</p>
           </div>
           <label className="ae-search" data-bes-keep-search="true">
             <WorkspaceIcon name="search" size={19} />

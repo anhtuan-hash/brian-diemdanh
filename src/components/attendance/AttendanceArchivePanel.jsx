@@ -51,6 +51,7 @@ export default function AttendanceArchivePanel({
   busy = false,
   isAdmin = false,
   canManageClasses = false,
+  readOnly = false,
   onRefresh,
   onRestore,
   onRequestDelete,
@@ -136,7 +137,7 @@ export default function AttendanceArchivePanel({
               const pending = status === 'pending';
               const approved = status === 'approved';
               const isClass = item.archive_kind === 'class';
-              const mayRestoreOrRequest = (!isClass || canManageClasses) && !pending && !approved;
+              const mayRestoreOrRequest = !readOnly && (!isClass || canManageClasses) && !pending && !approved;
               const restore = isClass ? onRestoreClass : onRestore;
               const requestDelete = isClass ? onRequestDeleteClass : onRequestDelete;
               const approveDelete = isClass ? onApproveDeleteClass : onApproveDelete;
