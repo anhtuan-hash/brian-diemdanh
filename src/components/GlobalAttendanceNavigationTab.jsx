@@ -1,3 +1,4 @@
+import { readViewerRoster } from '../attendance/viewerRosterApi.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AttendanceFeatureDeck } from './attendance/AttendanceWorkspaceUI.jsx';
 import { createPortal } from 'react-dom';
@@ -552,7 +553,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
     try {
       const [classResult, memberResult, classTeacherResult, nextSessions] = await Promise.all([
         defaultReadOnly ? readViewerWorkspace(client,'classes').then(data=>({data})) : client.from('bes_extra_classes').select(CLASS_COLUMNS).order('class_name', { ascending: true }),
-        client.from('bes_extra_class_members').select(MEMBER_COLUMNS).order('student_full_name', { ascending: true }),
+        defaultReadOnly ? readViewerRoster(client,'members').then(data=>({data})) : client.from('bes_extra_class_members').select(MEMBER_COLUMNS).order('student_full_name', { ascending: true }),
         client.from('bes_extra_class_teachers').select(CLASS_TEACHER_COLUMNS).order('position', { ascending: true }),
         defaultReadOnly ? readViewerSessions(client) : listExtraAttendanceSessions(client),
         refreshSupplementalHistory(),
@@ -838,7 +839,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
     }
     const found = data?.[0] || null;
     const details = found?.session_status === 'completed'
-      ? await client.from('bes_extra_attendance_records')
+      ? defaultReadOnly ? await readViewerRoster(client,'records',{sessionId:found.id}).then(data=>({data})).catch(error=>({error})) : await client.from('bes_extra_attendance_records')
         .select(RECORD_COLUMNS)
         .eq('session_id', found.id)
         .order('student_full_name', { ascending: true })
@@ -905,8 +906,8 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
   }, [workspaceVisible, allowed, attendanceDate, isQuickView]);
 
   useEffect(() => {
-    const next = buildAttendanceDraft(selectedMembers);
-    if (daySession?.session_status === 'completed' && dayRecords.length) {
+    const next = defaultReadOnly ? (daySession?.session_status === 'completed' ? dayRecords.map(r=>({...r,present:r.status!=='absent'})) : selectedMembers.map(r=>({...r,status:null,present:null,absence_reason_code:'',absence_note:''}))) : buildAttendanceDraft(selectedMembers);
+    if (!defaultReadOnly && daySession?.session_status === 'completed' && dayRecords.length) {
       const recordMap = new Map(dayRecords.map((record) => [record.member_key, record]));
       next.forEach((row) => {
         const record = recordMap.get(row.member_key);
@@ -919,7 +920,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
     }
     setDraft(next);
     setNote(daySession?.note || '');
-  }, [selectedClassId, selectedMembers, attendanceDate, daySession?.id, dayRecords]);
+  }, [selectedClassId, selectedMembers, attendanceDate, daySession?.id, dayRecords,defaultReadOnly]);
 
   useEffect(() => {
     if (daySession) {
@@ -1576,7 +1577,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
     setHistoryRecordPhase('loading');
     setError('');
     try {
-      const { data, error: recordError } = await client.from('bes_extra_attendance_records').select(RECORD_COLUMNS).eq('session_id', sessionId).order('student_full_name', { ascending: true });
+      const { data, error: recordError } = defaultReadOnly ? {data:await readViewerRoster(client,'records',{sessionId})} : await client.from('bes_extra_attendance_records').select(RECORD_COLUMNS).eq('session_id', sessionId).order('student_full_name', { ascending: true });
       if (request !== historyRecordRequest.current) return;
       if (recordError) throw recordError;
       setRecords(data || []);
@@ -2048,7 +2049,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                         {selectedClass?.class_type === 'gifted' ? 'Bồi dưỡng: cố định 2 tiết' : 'Phụ đạo: cố định 1,5 tiết'}
                       </small> : null}
                     </div>
-                    {isDayLocked ? <div className={`attendance-day-lock ${daySession.session_status === 'cancelled' ? 'is-cancelled' : ''}`}><Icon name="check" size={18} /><div><b>{daySession.session_status === 'cancelled' ? `Đã hủy ${formatDate(daySession.attendance_date)}` : `Đã điểm danh ${formatDate(daySession.attendance_date)}`}</b><span>{daySession.session_status === 'cancelled' ? `${daySession.cancellation_reason} · 0 tiết` : `GV ${daySession.teacher_name} · ${String(daySession.lesson_periods || 1).replace('.', ',')} tiết · ${formatDateTime(daySession.checked_at)}`}</span></div></div> : <div className="attendance-day-open"><b>Chưa chốt ngày này</b><span>{defaultReadOnly ? 'Chế độ chỉ xem' : isFutureDate ? 'Không thể chọn ngày tương lai.' : 'Có thể điểm danh hoặc hủy buổi học.'}</span></div>}
+                    {isDayLocked ? <div className={`attendance-day-lock ${daySession.session_status === 'cancelled' ? 'is-cancelled' : ''}`}><Icon name="check" size={18} /><div><b>{daySession.session_status === 'cancelled' ? `Đã hủy ${formatDate(daySession.attendance_date)}` : `Đã điểm danh ${formatDate(daySession.attendance_date)}`}</b><span>{daySession.session_status === 'cancelled' ? `${daySession.cancellation_reason} · 0 tiết` : `GV ${daySession.teacher_name} · ${String(daySession.lesson_periods || 1).replace('.', ',')} tiết · ${formatDateTime(daySession.checked_at)}`}</span></div></div> : <div className="attendance-day-open"><b>Chưa chốt ngày này</b><span>{defaultReadOnly ? 'Chỉ xem · chưa có kết quả điểm danh' : isFutureDate ? 'Không thể chọn ngày tương lai.' : 'Có thể điểm danh hoặc hủy buổi học.'}</span></div>}
                   </div>
 
                   {!isDayLocked && timeWindow && (
@@ -2065,11 +2066,11 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                       recordColumns={RECORD_COLUMNS} disabled={busy} onSaved={applyAttendanceAdjustment} />
                   )}
                   <div className="attendance-roster-head"><span className="attendance-roster-head__index">STT</span><span>Học sinh</span><span>Lớp chính khóa</span><span>Trạng thái</span></div>
-                  <div className="attendance-roster">{(defaultReadOnly && !daySession ? [] : draft).map((member, index) => <div key={member.id || member.member_key} className={`att-m3-roster-entry ${member.status === ATTENDANCE_STATUS.ABSENT ? 'is-absent' : member.status === ATTENDANCE_STATUS.LATE ? 'is-late' : 'is-present'}`}><label><span className="attendance-index">{String(index + 1).padStart(2, '0')}</span><div><b>{member.student_full_name}</b><small>{member.student_code || 'Không có mã HS'}</small></div><span className="attendance-school-class">{member.school_class_name || '—'}</span><div className="att-m3-attendance-status" role="group" aria-label={`Trạng thái ${member.student_full_name}`}>
+                  <div className="attendance-roster">{draft.map((member, index) => <div key={member.id || member.member_key} className={`att-m3-roster-entry ${member.status === ATTENDANCE_STATUS.ABSENT ? 'is-absent' : member.status === ATTENDANCE_STATUS.LATE ? 'is-late' : member.status === ATTENDANCE_STATUS.PRESENT ? 'is-present' : ''}`}><label><span className="attendance-index">{String(index + 1).padStart(2, '0')}</span><div><b>{member.student_full_name}</b><small>{member.student_code || 'Không có mã HS'}</small></div><span className="attendance-school-class">{member.school_class_name || '—'}</span><div className="att-m3-attendance-status" role="group" aria-label={`Trạng thái ${member.student_full_name}`}>
                           <button type="button" data-status="present" aria-pressed={member.status === ATTENDANCE_STATUS.PRESENT} disabled={defaultReadOnly || isDayLocked} className={member.status === ATTENDANCE_STATUS.PRESENT ? 'is-active is-present' : ''} onClick={() => setAttendanceStatus(member.member_key, ATTENDANCE_STATUS.PRESENT)}>Có mặt</button>
                           <button type="button" data-status="late" aria-pressed={member.status === ATTENDANCE_STATUS.LATE} disabled={defaultReadOnly || isDayLocked} className={member.status === ATTENDANCE_STATUS.LATE ? 'is-active is-late' : ''} onClick={() => setAttendanceStatus(member.member_key, ATTENDANCE_STATUS.LATE)}>Đi trễ</button>
                           <button type="button" data-status="absent" aria-pressed={member.status === ATTENDANCE_STATUS.ABSENT} disabled={defaultReadOnly || isDayLocked} className={member.status === ATTENDANCE_STATUS.ABSENT ? 'is-active is-absent' : ''} onClick={() => setAttendanceStatus(member.member_key, ATTENDANCE_STATUS.ABSENT)}>Vắng</button>
-                        </div></label>{member.status === ATTENDANCE_STATUS.ABSENT ? <div className="att-m3-absence-detail"><span>Lý do vắng</span><div className="att-m3-reason-chips">{ABSENCE_REASON_OPTIONS.map((reason) => <button key={reason.value} type="button" disabled={defaultReadOnly || isDayLocked} className={member.absence_reason_code === reason.value ? 'is-active' : ''} onClick={() => updateAbsenceField(member.member_key, { absence_reason_code: reason.value, absence_note: reason.value === 'other' ? member.absence_note : member.absence_note })}>{reason.label}</button>)}</div><input disabled={defaultReadOnly || isDayLocked} value={member.absence_note || ''} onChange={(event) => updateAbsenceField(member.member_key, { absence_note: event.target.value })} placeholder={member.absence_reason_code === 'other' ? 'Ghi rõ lý do khác *' : 'Ghi chú thêm (không bắt buộc)'} /></div> : null}</div>)}{(!draft.length || (defaultReadOnly && !daySession)) ? <div className="attendance-empty">{defaultReadOnly && !selectedClass?.can_view_details ? 'Danh sách học sinh giới hạn theo phân công lớp.' : defaultReadOnly && !daySession ? 'Buổi học chưa có kết quả điểm danh.' : 'Lớp này chưa có học sinh đang hoạt động.'}</div> : null}</div>
+                        </div></label>{member.status === ATTENDANCE_STATUS.ABSENT && (!defaultReadOnly || selectedClass?.can_view_details) ? <div className="att-m3-absence-detail"><span>Lý do vắng</span><div className="att-m3-reason-chips">{ABSENCE_REASON_OPTIONS.map((reason) => <button key={reason.value} type="button" disabled={defaultReadOnly || isDayLocked} className={member.absence_reason_code === reason.value ? 'is-active' : ''} onClick={() => updateAbsenceField(member.member_key, { absence_reason_code: reason.value, absence_note: reason.value === 'other' ? member.absence_note : member.absence_note })}>{reason.label}</button>)}</div><input disabled={defaultReadOnly || isDayLocked} value={member.absence_note || ''} onChange={(event) => updateAbsenceField(member.member_key, { absence_note: event.target.value })} placeholder={member.absence_reason_code === 'other' ? 'Ghi rõ lý do khác *' : 'Ghi chú thêm (không bắt buộc)'} /></div> : null}</div>)}{!draft.length ? <div className="attendance-empty">{defaultReadOnly && daySession?.session_status==='completed' ? 'Chưa tải được kết quả của buổi học.' : 'Lớp này chưa có học sinh đang hoạt động.'}</div> : null}</div>
                   <section className={`att-m3-proof-card ${isDayLocked ? 'is-locked' : ''}`}>
                     <div className="att-m3-proof-card-head"><span aria-hidden="true">📷</span><div><strong>Minh chứng hình ảnh</strong><small>Không bắt buộc · 01 ảnh cho mỗi buổi điểm danh</small></div>{daySession?.proof_path ? <em>Đã lưu</em> : null}</div>
                     <input ref={proofInputRef} type="file" accept="image/*" capture="environment" hidden disabled={defaultReadOnly || isDayLocked} onChange={(event) => chooseProofFile(event.target.files?.[0])} />
@@ -2302,7 +2303,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                     <article className="ahv3__rate-card"><b>{selectedSessionAttendanceRate ?? 0}%</b><span>{useEditorialHistory ? 'Chuyên cần' : 'Tỷ lệ chuyên cần'}</span><span className="ahv3__rate-ring" style={{ '--attendance-rate': `${selectedSessionAttendanceRate ?? 0}%` }} aria-hidden="true" /></article>
                   </div>
 
-                  {defaultReadOnly && selectedSession.can_view_details !== true ? <div className="attendance-empty">Chi tiết cá nhân học sinh giới hạn theo phân công lớp.</div> : useEditorialHistory ? <>
+                  {useEditorialHistory ? <>
                     <div className="attendance-history-audit-strip">
                       {historyAudit}
                       {historyRecordPhase === 'ready' && selectedLateRecords.length === 0 && (
@@ -2312,7 +2313,7 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                     {historyRecordPhase === 'ready' && selectedLateRecords.length > 0 && (
                       <AttendanceHistoryRecords records={selectedLateRecords} phase={historyRecordPhase} />
                     )}
-                    <AttendanceHistoryRecords records={selectedAbsentRecords} absent phase={historyRecordPhase} />
+                    <AttendanceHistoryRecords records={selectedAbsentRecords} absent phase={historyRecordPhase} restrictedReasons={defaultReadOnly && selectedSession.can_view_details !== true} />
                   </> : <>
                     {historyAudit}
                   <section className={`ahv3__late-section ${!selectedLateRecords.length ? 'is-empty' : ''}`.trim()}>

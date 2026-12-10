@@ -1,3 +1,4 @@
+import { readViewerRoster } from '../../attendance/viewerRosterApi.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import AttendanceEditorialHeading from './AttendanceEditorialHeading.jsx';
@@ -133,7 +134,11 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
         }
         let nextRecords = [...supplementalData.records];
         let nextChanges = [];
-        if (completedIds.length) {
+        if (readOnly && completedIds.length) {
+          const from=mode==='day'?date:bounds.start;
+          const end=mode==='day'?date:new Date(Date.parse(bounds.next+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+          nextRecords=[...await readViewerRoster(client,'records',{from,to:end}),...supplementalData.records];
+        } else if (completedIds.length) {
           const recordResult = await client.from('bes_extra_attendance_records')
             .select(REPORT_RECORD_COLUMNS)
             .in('session_id', completedIds)
@@ -254,14 +259,14 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
 
   if (!isTeacherReport) {
     return <StudentAttendanceReport client={client} language={language} month={month}
-      includeSupplemental={includeSupplemental} activityType={activityType} reporterName={reporterName}
+      includeSupplemental={includeSupplemental} readOnly={readOnly} viewerSessions={viewerSessions} activityType={activityType} reporterName={reporterName}
       reporterTitle={reporterTitle} onReporterNameChange={updateReporterName}
       onReporterTitleChange={updateReporterTitle} onError={onError} reportControls={reportControls} />;
   }
 
   return (
     <section className="ae-report" aria-label="Báo cáo điểm danh">
-      {readOnly && <p className="ae-message">Dữ liệu tổng hợp toàn trường; chi tiết học sinh và nhật ký điều chỉnh giới hạn theo phân công lớp.</p>}
+      {readOnly && <p className="ae-message">Dữ liệu thật toàn trường · chỉ xem. Ghi chú riêng và nhật ký điều chỉnh theo quyền phân công lớp.</p>}
       <AttendanceEditorialHeading title="Báo cáo" className="ae-heading--report" metrics={metrics} />
       <div className="ae-report__filters ae-field-row">
         {reportControls}
@@ -382,7 +387,7 @@ export default function AttendanceMonthlyReport({ client, classes = [], month, o
                     <td>{row.teaching_room || 'Chưa ghi'}</td>
                   </tr>
                 ))}
-                {report.absenceRows.length === 0 && <tr><td colSpan={11}>{readOnly ? 'Không có chi tiết học sinh trong phạm vi được phép xem.' : 'Không có học sinh vắng trong dữ liệu phù hợp bộ lọc.'}</td></tr>}</tbody>
+                {report.absenceRows.length === 0 && <tr><td colSpan={11}>{readOnly ? 'Không có học sinh vắng trong dữ liệu phù hợp bộ lọc.' : 'Không có học sinh vắng trong dữ liệu phù hợp bộ lọc.'}</td></tr>}</tbody>
               </table>
             </div>
           </section>

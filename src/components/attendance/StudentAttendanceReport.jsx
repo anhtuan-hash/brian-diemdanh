@@ -1,3 +1,4 @@
+import { readViewerRoster } from '../../attendance/viewerRosterApi.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AttendanceEditorialHeading from './AttendanceEditorialHeading.jsx';
 import { normalizeSupplementalReportData } from '../../utils/attendanceReport.js';
@@ -30,11 +31,14 @@ async function allPages(queryFactory, pageSize = 700) {
   throw new Error('Báo cáo quá lớn để tải toàn bộ an toàn. Hãy thu hẹp khoảng ngày.');
 }
 
-async function readHistory(client, from, to, includeSupplemental, activity) {
+async function readHistory(client, from, to, includeSupplemental, activity, readOnly, viewerSessions) {
   const needExtra = activity !== 'supplemental';
   const needSupplemental = includeSupplemental && !['remedial', 'enrichment'].includes(activity);
   let sessions = [], records = [];
-  if (needExtra) {
+  if (needExtra && readOnly) {
+    sessions=(viewerSessions||[]).filter(s=>s.attendance_date>=from&&s.attendance_date<=to);
+    records=await readViewerRoster(client,'records',{from,to});
+  } else if (needExtra) {
     sessions = await allPages(() => client.from('bes_extra_attendance_sessions')
       .select(SESSION_FIELDS).gte('attendance_date', from).lte('attendance_date', to)
       .order('attendance_date', {ascending:true}).order('id', {ascending:true}));
@@ -61,7 +65,7 @@ async function readHistory(client, from, to, includeSupplemental, activity) {
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 
-export default function StudentAttendanceReport({client, month, onError, includeSupplemental=true, activityType='all', reporterName='', reporterTitle='', onReporterNameChange, onReporterTitleChange, language='vi', reportControls}) {
+export default function StudentAttendanceReport({client, month, onError, includeSupplemental=true, activityType='all', reporterName='', reporterTitle='', onReporterNameChange, onReporterTitleChange, language='vi', reportControls, readOnly=false, viewerSessions=null}) {
   const [from,setFrom] = useState(()=>monthStart(month));
   const [to,setTo] = useState(()=>monthEnd(month));
   const category = activityType;
@@ -99,13 +103,13 @@ export default function StudentAttendanceReport({client, month, onError, include
     if (!client || !from || !to || from > to) return;
     let stopped = false;
     setLoading(true);setError('');
-    readHistory(client,from,to,includeSupplemental,category).then(data=>{
+    readHistory(client,from,to,includeSupplemental,category,readOnly,viewerSessions).then(data=>{
       if(stopped)return;
       setDataset(data);
     }).catch(err=>{if(stopped)return;setError(err.message||'Không tải được dữ liệu.');onError?.(err.message||'Không tải được dữ liệu.');})
       .finally(()=>{if(!stopped)setLoading(false);});
     return ()=>{stopped=true;};
-  },[client,from,to,category,includeSupplemental,refreshKey]);
+  },[client,from,to,category,includeSupplemental,refreshKey,readOnly,viewerSessions]);
 
   const allClasses = useMemo(() => [...new Map(dataset.sessions.map(s=>[String(s.class_id),s])).values()]
     .sort((a,b)=>String(a.class_name).localeCompare(String(b.class_name),'vi')), [dataset.sessions]);

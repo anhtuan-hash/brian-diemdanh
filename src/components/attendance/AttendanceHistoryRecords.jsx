@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { ABSENCE_REASON_OPTIONS } from '../../utils/extraClassAttendance.js';
 
-export default function AttendanceHistoryRecords({ records, absent = false, phase }) {
+export default function AttendanceHistoryRecords({ records, absent = false, phase, restrictedReasons = false }) {
   const headingId = useId();
   const label = absent ? 'Học sinh vắng' : 'Học sinh đi trễ';
 
@@ -41,7 +41,7 @@ export default function AttendanceHistoryRecords({ records, absent = false, phas
                   </th>
                   <td>{record.school_class_name || '—'}</td>
                   {absent && <td>
-                    {ABSENCE_REASON_OPTIONS.find(({ value }) => value === record.absence_reason_code)?.label || 'Chưa ghi lý do'}
+                    {restrictedReasons ? 'Giới hạn quyền xem' : ABSENCE_REASON_OPTIONS.find(({ value }) => value === record.absence_reason_code)?.label || 'Chưa ghi lý do'}
                     {record.absence_note && <small>{record.absence_note}</small>}
                   </td>}
                 </tr>

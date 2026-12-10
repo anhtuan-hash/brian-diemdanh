@@ -539,7 +539,7 @@ export default function AttendanceClassManagementWorkspace({
         <header className="ae-section-heading ae-class-detail__roster-header">
           <div>
             <h2 id="ae-class-roster-title">Danh sách học sinh</h2>
-            <p>{selectedClass.can_view_details === false ? `${activeMemberCount} đang học · Hồ sơ cá nhân giới hạn theo phân công lớp` : `${activeMemberCount} đang học · ${inactiveMemberCount} đã nghỉ · ${allSelectedMembers.length} hồ sơ`}</p>
+            <p>{activeMemberCount} đang học · {inactiveMemberCount} đã nghỉ · {allSelectedMembers.length} hồ sơ</p>
           </div>
           <label className="ae-search" data-bes-keep-search="true">
             <WorkspaceIcon name="search" size={19} />
@@ -553,7 +553,7 @@ export default function AttendanceClassManagementWorkspace({
           </button>
         </header>
 
-        {selectedClass.can_view_details === false ? <p className="ae-message">Danh sách cá nhân học sinh giới hạn theo phân công lớp.</p> : <AttendanceClassEditor
+        <AttendanceClassEditor
           client={client}
           selectedClass={selectedClass}
           members={visibleMembers}
@@ -572,7 +572,7 @@ export default function AttendanceClassManagementWorkspace({
           showEditButton={false}
           showClassInfo={editingClass}
           memberTableVariant="mockup"
-        />}
+        />
 
         <footer className="ae-class-detail__pagination">
           <strong role="status">{visibleMembers.length
