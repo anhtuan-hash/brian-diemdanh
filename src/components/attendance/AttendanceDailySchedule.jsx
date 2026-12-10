@@ -98,6 +98,7 @@ export default function AttendanceDailySchedule({
   onDateChange,
   onRoomFilterChange,
   onOpenClass,
+  onOpenSupplemental,
   teacherLabelForClass,
   editorial = false,
 }) {
@@ -287,7 +288,7 @@ export default function AttendanceDailySchedule({
         data-bes-supplemental-session-id={activity.id}
         data-floor={floor || undefined}
         aria-label={`${supplementalStatusLabel(activity)} ${activity.title || activity.subject || 'Học bổ sung'}`}
-        onClick={() => window.dispatchEvent(new CustomEvent(SUPPLEMENTAL_OPEN_EVENT, {
+        onClick={() => readOnly ? onOpenSupplemental?.(activity) : window.dispatchEvent(new CustomEvent(SUPPLEMENTAL_OPEN_EVENT, {
           detail: { sessionId: activity.id, status: activity.status },
         }))}
       >

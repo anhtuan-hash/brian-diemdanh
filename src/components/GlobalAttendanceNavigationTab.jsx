@@ -2107,6 +2107,13 @@ export default function GlobalAttendanceNavigationTab({ currentUser, standalone 
                 }}
                 onRoomFilterChange={setCalendarRoomFilter}
                 teacherLabelForClass={teachersForClass}
+                onOpenSupplemental={(activity)=>{
+                  if(!defaultReadOnly)return;
+                  if(['confirmed','cancelled'].includes(activity.status)){
+                    setHistoryType('supplemental');setHistoryQuery('');setHistoryDateFrom('');setHistoryDateTo('');
+                    loadSessionRecords('supplemental:'+activity.id);openAttendanceTab('history');
+                  } else openAttendanceTab('supplemental');
+                }}
                 onOpenClass={(classRow, session) => {
                   if (session?.session_status === 'completed' || session?.session_status === 'cancelled') {
                     openSessionFromCalendar(session);
